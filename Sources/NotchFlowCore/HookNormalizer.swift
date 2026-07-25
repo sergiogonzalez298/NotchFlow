@@ -229,9 +229,17 @@ public enum HookNormalizer {
         var program = environment["TERM_PROGRAM"]
         if program == nil, environment["KITTY_WINDOW_ID"] != nil { program = "kitty" }
         if program == nil, environment["ALACRITTY_WINDOW_ID"] != nil { program = "Alacritty" }
-        let session = environment["TERM_SESSION_ID"]
+        if program == nil, let bundleId = environment["__CFBundleIdentifier"] {
+            program = TerminalCatalog.program(forBundleIdentifier: bundleId)
+        }
+        var session = environment["TERM_SESSION_ID"]
             ?? environment["ITERM_SESSION_ID"]
             ?? environment["WARP_TERMINAL_SESSION_UUID"]
+        if session == nil, environment["CLAUDE_CODE_ENTRYPOINT"] == "claude-vscode" {
+            // Marks the session as extension-hosted (a chat tab, not a
+            // terminal), which is what enables tab-exact jumps later.
+            session = "claude-vscode"
+        }
         return bounded([program, session].compactMap { $0 }.joined(separator: " · "), length: 240)
     }
 

@@ -162,6 +162,7 @@ struct SwarmRow: View {
             Button(action: onJump) { rowContent }
                 .buttonStyle(.plain)
                 .onHover { isHovered = $0 }
+                .help("Jump to \(TerminalCatalog.program(fromTerminalIdentity: session.terminal) ?? "terminal")")
         } else {
             rowContent
         }
