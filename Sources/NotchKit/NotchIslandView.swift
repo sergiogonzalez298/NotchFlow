@@ -69,7 +69,7 @@ public struct NotchIslandView: View {
     }
 
     private var islandWidth: CGFloat {
-        model.isExpanded ? 560 : model.geometry.collapsedSize.width
+        model.isExpanded ? 560 : model.displayCollapsedSize.width
     }
 
     /// The near-black solid in every state — a crisp panel that extends the
@@ -100,22 +100,34 @@ public struct NotchIslandView: View {
     }
 
     private var earsBar: some View {
-        let earWidth = (model.geometry.collapsedSize.width - (model.geometry.notchWidth ?? 0)) / 2
+        let earWidth = (model.displayCollapsedSize.width - (model.geometry.notchWidth ?? 0)) / 2
         return HStack(spacing: 0) {
-            MoriEyesView(
-                expression: eyesExpression,
-                color: eyesColor,
-                pointerBias: model.pointerBias,
-                celebrateAt: model.celebrationAt,
-                winkAt: model.winkAt
-            )
-            .frame(width: 24, height: 14)
+            HStack(spacing: 8) {
+                MoriEyesView(
+                    expression: eyesExpression,
+                    color: eyesColor,
+                    pointerBias: model.pointerBias,
+                    celebrateAt: model.celebrationAt,
+                    winkAt: model.winkAt
+                )
+                .frame(width: 24, height: 14)
+                if let pill = pillQuota {
+                    Text("\(Int((pill.usedFraction * 100).rounded()))%")
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(usageColor(pill.usedFraction))
+                }
+            }
             .frame(width: max(earWidth, 34))
             Spacer(minLength: 0)
-            Text("\(activeSessionCount)")
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.72))
-                .frame(width: max(earWidth, 34))
+            HStack(spacing: 8) {
+                if let resetsAt = pillQuota?.primary?.resetsAt {
+                    QuotaResetCountdown(resetsAt: resetsAt)
+                }
+                Text("\(activeSessionCount)")
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.72))
+            }
+            .frame(width: max(earWidth, 34))
         }
         .frame(height: model.geometry.collapsedSize.height)
     }
@@ -141,13 +153,18 @@ public struct NotchIslandView: View {
             if !model.isExpanded {
                 HStack(spacing: 12) {
                     if let pill = pillQuota {
-                        Text("\(Int(pill.usedFraction * 100))%")
-                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(
-                                pill.usedFraction >= 0.8
-                                    ? Color(red: 1, green: 0.45, blue: 0.3).opacity(0.9)
-                                    : .white.opacity(0.45)
-                            )
+                        HStack(spacing: 5) {
+                            Text("\(Int(pill.usedFraction * 100))%")
+                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(
+                                    pill.usedFraction >= 0.8
+                                        ? Color(red: 1, green: 0.45, blue: 0.3).opacity(0.9)
+                                        : .white.opacity(0.45)
+                                )
+                            if let resetsAt = pill.primary?.resetsAt {
+                                QuotaResetCountdown(resetsAt: resetsAt)
+                            }
+                        }
                     }
                     Text("\(activeSessionCount)")
                         .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
