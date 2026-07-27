@@ -16,6 +16,26 @@ enum QuotaVisibility {
         if rows.isEmpty, let hottest { return [hottest] }
         return rows
     }
+
+    /// The quota the collapsed pill/peek shows: the working provider's when
+    /// fresh and authenticated, else the hottest one (already filtered the
+    /// same way). Staleness matters twice here: an outdated percentage next
+    /// to a live countdown reads as current truth, and the island only
+    /// widens while `hottestQuota` exists — stale content in freshly
+    /// narrowed ears would overflow and clip at the island's edges.
+    static func pill(
+        all: [QuotaState],
+        provider: AgentKind?,
+        hottest: QuotaState?,
+        now: Date = Date()
+    ) -> QuotaState? {
+        if let provider,
+           let quota = all.first(where: { $0.provider == provider }),
+           !quota.isStale(now: now), quota.authProblem != true {
+            return quota
+        }
+        return hottest
+    }
 }
 
 /// The fraction the collapsed peek shows. It sits next to the session
