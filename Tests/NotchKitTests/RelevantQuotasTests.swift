@@ -10,6 +10,31 @@ final class RelevantQuotasTests: XCTestCase {
         QuotaState(provider: provider, usedFraction: used)
     }
 
+    func testPillNeverShowsAStaleProviderQuota() {
+        let stale = QuotaState(
+            provider: .claude,
+            usedFraction: 0.36,
+            updatedAt: Date().addingTimeInterval(-1_200)
+        )
+        // hottest is already freshness-filtered upstream and comes in nil:
+        // the pill must yield nothing, not resurrect the stale reading —
+        // content in ears the island no longer widens for gets clipped.
+        XCTAssertNil(
+            QuotaVisibility.pill(all: [stale], provider: .claude, hottest: nil)
+        )
+
+        let fresh = quota(.claude, 0.36)
+        XCTAssertEqual(
+            QuotaVisibility.pill(all: [fresh], provider: .claude, hottest: nil),
+            fresh
+        )
+        XCTAssertEqual(
+            QuotaVisibility.pill(all: [stale], provider: .claude, hottest: fresh),
+            fresh,
+            "with the provider quota stale, the fresh hottest still shows"
+        )
+    }
+
     func testPeekFractionTracksTheSessionWindowNotTheMax() {
         let justReset = QuotaState(
             provider: .claude,

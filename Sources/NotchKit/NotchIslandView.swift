@@ -514,13 +514,14 @@ public struct NotchIslandView: View {
     private var doneToday: [AgentSession] { model.doneToday }
 
     /// One quota for the pill: the provider currently working, else the
-    /// hottest known window.
+    /// hottest known window. Freshness-filtered so the peek content and
+    /// the island width (driven by hottestQuota) can never disagree.
     private var pillQuota: QuotaState? {
-        if let provider = compactSession?.agent,
-           let quota = model.quotas.first(where: { $0.provider == provider }) {
-            return quota
-        }
-        return model.hottestQuota
+        QuotaVisibility.pill(
+            all: model.quotas,
+            provider: compactSession?.agent,
+            hottest: model.hottestQuota
+        )
     }
 
     /// The now strip shows a quota for every provider you have running — both
