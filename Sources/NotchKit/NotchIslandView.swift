@@ -111,10 +111,10 @@ public struct NotchIslandView: View {
                     winkAt: model.winkAt
                 )
                 .frame(width: 24, height: 14)
-                if let pill = pillQuota {
-                    Text("\(Int((pill.usedFraction * 100).rounded()))%")
+                if let fraction = pillQuota.map(quotaPeekFraction) {
+                    Text("\(Int((fraction * 100).rounded()))%")
                         .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                        .foregroundStyle(usageColor(pill.usedFraction))
+                        .foregroundStyle(usageColor(fraction))
                 }
             }
             .frame(width: max(earWidth, 34))
@@ -154,10 +154,10 @@ public struct NotchIslandView: View {
                 HStack(spacing: 12) {
                     if let pill = pillQuota {
                         HStack(spacing: 5) {
-                            Text("\(Int(pill.usedFraction * 100))%")
+                            Text("\(Int((quotaPeekFraction(pill) * 100).rounded()))%")
                                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
                                 .foregroundStyle(
-                                    pill.usedFraction >= 0.8
+                                    quotaPeekFraction(pill) >= 0.8
                                         ? Color(red: 1, green: 0.45, blue: 0.3).opacity(0.9)
                                         : .white.opacity(0.45)
                                 )
