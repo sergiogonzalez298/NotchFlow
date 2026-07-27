@@ -18,6 +18,31 @@ enum QuotaVisibility {
     }
 }
 
+/// "1h58" / "42m" until a window resets, nil once it has passed. Pure, so
+/// the collapsed peek's countdown can be tested without a clock.
+func quotaResetLabel(until resetsAt: Date, now: Date) -> String? {
+    let minutes = Int((resetsAt.timeIntervalSince(now) / 60).rounded(.up))
+    guard minutes > 0 else { return nil }
+    guard minutes >= 60 else { return "\(minutes)m" }
+    return "\(minutes / 60)h\(String(format: "%02d", minutes % 60))"
+}
+
+/// The countdown half of the collapsed quota peek. Ticks on a timeline so
+/// the label never goes stale while the island sits collapsed for hours.
+struct QuotaResetCountdown: View {
+    let resetsAt: Date
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { timeline in
+            if let label = quotaResetLabel(until: resetsAt, now: timeline.date) {
+                Text(label)
+                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.5))
+            }
+        }
+    }
+}
+
 /// One dense, readable line per provider: bold window names, percentage in
 /// the health color, reset time dimmed. Modeled on what actually reads well
 /// at a glance instead of a boxed table.

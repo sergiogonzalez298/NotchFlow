@@ -30,7 +30,15 @@ public final class AppModel: ObservableObject {
     @Published public private(set) var pendingInteractions: [PendingInteraction] = []
     @Published private(set) var hooksInstalled = true
     @Published public var geometry = NotchGeometry.fallback {
-        didSet { hitTestState = (isExpanded, geometry.collapsedSize) }
+        didSet { hitTestState = (isExpanded, displayCollapsedSize) }
+    }
+    /// The collapsed size actually shown: on a physical notch the island
+    /// widens symmetrically — staying centered on the hardware — to make
+    /// room for the quota peek (percent + reset countdown) in the ears.
+    var displayCollapsedSize: CGSize {
+        let base = geometry.collapsedSize
+        guard geometry.hasPhysicalNotch, hottestQuota != nil else { return base }
+        return CGSize(width: base.width + 88, height: base.height)
     }
     /// Mirror of (isExpanded, collapsed size) read synchronously by the
     /// panel's hitTest on the main thread for click passthrough. Kept
@@ -278,7 +286,7 @@ public final class AppModel: ObservableObject {
         if expanded { usage.refreshIfStale() }
         guard isExpanded != expanded else { return }
         isExpanded = expanded
-        hitTestState = (expanded, geometry.collapsedSize)
+        hitTestState = (expanded, displayCollapsedSize)
         if !expanded { expandedTab = .now }
         onLayoutChanged?(expanded)
     }
@@ -466,6 +474,9 @@ public final class AppModel: ObservableObject {
         sessions = reducer.orderedSessions
         quotas = reducer.orderedQuotas
         hottestQuota = reducer.hottestQuota()
+        // The first quota widens the collapsed island for the peek; the
+        // click area must follow or the new edges would fall through.
+        hitTestState = (isExpanded, displayCollapsedSize)
     }
 
     /// The auto-approve contract, pure so it can be exhaustively tested: allow a

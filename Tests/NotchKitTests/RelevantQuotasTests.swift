@@ -10,6 +10,15 @@ final class RelevantQuotasTests: XCTestCase {
         QuotaState(provider: provider, usedFraction: used)
     }
 
+    func testResetCountdownLabelFormats() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        XCTAssertEqual(quotaResetLabel(until: now.addingTimeInterval(118 * 60), now: now), "1h58")
+        XCTAssertEqual(quotaResetLabel(until: now.addingTimeInterval(42 * 60), now: now), "42m")
+        XCTAssertEqual(quotaResetLabel(until: now.addingTimeInterval(30), now: now), "1m")
+        XCTAssertNil(quotaResetLabel(until: now, now: now), "a passed reset shows nothing")
+        XCTAssertNil(quotaResetLabel(until: now.addingTimeInterval(-60), now: now))
+    }
+
     func testLiveProviderShownEvenAtLowUsage() {
         let claude = quota(.claude, 0.1)
         XCTAssertEqual(
