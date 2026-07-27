@@ -10,6 +10,19 @@ final class RelevantQuotasTests: XCTestCase {
         QuotaState(provider: provider, usedFraction: used)
     }
 
+    func testPeekFractionTracksTheSessionWindowNotTheMax() {
+        let justReset = QuotaState(
+            provider: .claude,
+            primary: QuotaWindow(usedFraction: 0, durationMinutes: 300),
+            secondary: QuotaWindow(usedFraction: 0.21, durationMinutes: 10_080)
+        )
+        XCTAssertEqual(
+            quotaPeekFraction(justReset), 0,
+            "after a session reset the weekly figure must not bleed into the peek"
+        )
+        XCTAssertEqual(quotaPeekFraction(quota(.codex, 0.4)), 0.4)
+    }
+
     func testResetCountdownLabelFormats() {
         let now = Date(timeIntervalSince1970: 1_000_000)
         XCTAssertEqual(quotaResetLabel(until: now.addingTimeInterval(118 * 60), now: now), "1h58")

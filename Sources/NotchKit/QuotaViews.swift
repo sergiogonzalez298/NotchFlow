@@ -18,6 +18,14 @@ enum QuotaVisibility {
     }
 }
 
+/// The fraction the collapsed peek shows. It sits next to the session
+/// window's countdown, so it must be that window's fraction too — the
+/// overall max would flip to the weekly figure right after a session
+/// reset and read as a phantom refill.
+func quotaPeekFraction(_ quota: QuotaState) -> Double {
+    quota.primary?.usedFraction ?? quota.usedFraction
+}
+
 /// "1h58" / "42m" until a window resets, nil once it has passed. Pure, so
 /// the collapsed peek's countdown can be tested without a clock.
 func quotaResetLabel(until resetsAt: Date, now: Date) -> String? {
