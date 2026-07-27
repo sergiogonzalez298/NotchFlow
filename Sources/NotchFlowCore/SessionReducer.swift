@@ -41,6 +41,10 @@ public struct AgentSession: Identifiable, Codable, Equatable, Sendable {
     public var tool: String?
     public var detail: String?
     public var prompt: String?
+    /// The conversation title from the transcript's ai-title lines — what
+    /// the VS Code extension shows on the chat tab. Preferred over the raw
+    /// prompt when naming the session in lists.
+    public var title: String?
     /// Non-nil while the session looks wedged: repeating the same command
     /// or chaining failures. The status stays live; this is judgment on top.
     public var stuckReason: String?
@@ -72,6 +76,7 @@ public struct AgentSession: Identifiable, Codable, Equatable, Sendable {
         tool: String? = nil,
         detail: String? = nil,
         prompt: String? = nil,
+        title: String? = nil,
         stuckReason: String? = nil,
         costIncomplete: Bool? = nil,
         filesTouched: [String] = [],
@@ -94,6 +99,7 @@ public struct AgentSession: Identifiable, Codable, Equatable, Sendable {
         self.tool = tool
         self.detail = detail
         self.prompt = prompt
+        self.title = title
         self.stuckReason = stuckReason
         self.costIncomplete = costIncomplete
         self.filesTouched = filesTouched
@@ -126,6 +132,7 @@ public struct AgentSession: Identifiable, Codable, Equatable, Sendable {
         tool = try container.decodeIfPresent(String.self, forKey: .tool)
         detail = try container.decodeIfPresent(String.self, forKey: .detail)
         prompt = try container.decodeIfPresent(String.self, forKey: .prompt)
+        title = try container.decodeIfPresent(String.self, forKey: .title)
         stuckReason = try container.decodeIfPresent(String.self, forKey: .stuckReason)
         costIncomplete = try container.decodeIfPresent(Bool.self, forKey: .costIncomplete)
         filesTouched = try container.decodeIfPresent([String].self, forKey: .filesTouched) ?? []
@@ -252,6 +259,11 @@ public struct SessionReducer: Sendable {
             return
         }
 
+        if event.type == .titleChanged {
+            applyTitle(event)
+            return
+        }
+
         if let existing = sessions[event.sessionId], event.timestamp < existing.updatedAt {
             return
         }
@@ -355,10 +367,20 @@ public struct SessionReducer: Sendable {
             session.status = .failed
             session.tool = event.tool
             session.detail = event.detail
-        case .quotaUpdated:
+        case .quotaUpdated, .titleChanged:
             break
         }
 
+        sessions[event.sessionId] = session
+    }
+
+    /// Titles ride in from the transcript scan, which is always a beat
+    /// behind the hook feed: they skip the staleness guard and touch
+    /// nothing else — a title alone is no proof of a live session, so it
+    /// never creates one.
+    private mutating func applyTitle(_ event: AgentEvent) {
+        guard var session = sessions[event.sessionId], let title = event.detail else { return }
+        session.title = title
         sessions[event.sessionId] = session
     }
 

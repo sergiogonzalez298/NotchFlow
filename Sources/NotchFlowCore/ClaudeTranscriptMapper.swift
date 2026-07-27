@@ -85,6 +85,9 @@ public enum ClaudeTranscriptMapper {
                 ].lazy.compactMap { input[$0] as? String }.first
                 return event(.toolStarted, tool: block["name"] as? String, detail: detail, model: model)
             }
+        case "ai-title":
+            guard let title = row["aiTitle"] as? String else { return [] }
+            return [event(.titleChanged, detail: title)].filter { $0.detail != nil }
         default:
             return []
         }

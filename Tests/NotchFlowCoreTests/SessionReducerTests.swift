@@ -23,6 +23,32 @@ final class SessionReducerTests: XCTestCase {
         XCTAssertEqual(reducer.sessions["s1"]?.tool, "Bash")
     }
 
+    func testTitleAppliesToExistingSessionsOnly() {
+        var reducer = SessionReducer()
+        reducer.apply(AgentEvent(
+            type: .titleChanged,
+            agent: .claude,
+            sessionId: "ghost",
+            detail: "Old conversation touched again"
+        ))
+        XCTAssertNil(reducer.sessions["ghost"], "a title alone must not create a session")
+
+        reducer.apply(AgentEvent(type: .toolStarted, agent: .claude, sessionId: "s1", tool: "Bash"))
+        let before = reducer.sessions["s1"]?.updatedAt
+        // Transcript scans run behind the hook feed; a stale timestamp
+        // must still land the title without counting as activity.
+        reducer.apply(AgentEvent(
+            type: .titleChanged,
+            agent: .claude,
+            sessionId: "s1",
+            detail: "Integrar clic del agente con VS Code",
+            timestamp: Date(timeIntervalSinceNow: -60)
+        ))
+        XCTAssertEqual(reducer.sessions["s1"]?.title, "Integrar clic del agente con VS Code")
+        XCTAssertEqual(reducer.sessions["s1"]?.status, .runningTool)
+        XCTAssertEqual(reducer.sessions["s1"]?.updatedAt, before)
+    }
+
     func testSubagentKeepsParentRelationship() {
         var reducer = SessionReducer()
         reducer.apply(AgentEvent(

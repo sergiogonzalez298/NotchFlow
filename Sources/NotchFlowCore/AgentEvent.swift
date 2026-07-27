@@ -32,6 +32,10 @@ public enum AgentEventType: String, Codable, Sendable {
     case subagentStarted
     case subagentStopped
     case quotaUpdated
+    /// The conversation title Claude Code writes into the transcript
+    /// ("ai-title" lines) — the same one the VS Code extension shows on
+    /// its chat tab. Regenerated as the conversation evolves.
+    case titleChanged
 
     public static func fromHookName(_ name: String) -> AgentEventType? {
         switch name.lowercased() {
