@@ -38,6 +38,17 @@ final class ClaudeTranscriptMapperTests: XCTestCase {
         XCTAssertEqual(events.first?.transcriptPath, "/p/x.jsonl")
     }
 
+    func testAiTitleBecomesTitleChanged() {
+        let events = events(
+            #"{"type":"ai-title","sessionId":"s","aiTitle":"Integrar clic del agente con Visual Studio Code"}"#
+        )
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events.first?.type, .titleChanged)
+        XCTAssertEqual(events.first?.detail, "Integrar clic del agente con Visual Studio Code")
+        XCTAssertEqual(events.first?.sessionId, "s")
+        XCTAssertTrue(self.events(#"{"type":"ai-title","sessionId":"s"}"#).isEmpty)
+    }
+
     func testToolResultFinishesAndCarriesFailure() {
         let ok = events(
             #"{"type":"user","sessionId":"s","timestamp":"2026-07-20T18:00:01.000Z","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":false,"content":"done"}]}}"#

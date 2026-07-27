@@ -95,7 +95,7 @@ struct PrimarySessionCard: View {
     private var titleLine: String {
         let project = session.cwd.map { URL(fileURLWithPath: $0).lastPathComponent }
             ?? session.agent.displayName
-        if let headline = session.prompt?
+        if let headline = session.title ?? session.prompt?
             .split(separator: "\n").first.map(String.init), !headline.isEmpty {
             return "\(project) · \(headline)"
         }
@@ -212,7 +212,8 @@ struct SwarmRow: View {
     private var title: String {
         let project = session.cwd.map { URL(fileURLWithPath: $0).lastPathComponent }
             ?? session.agent.displayName
-        if let headline = session.prompt?.split(separator: "\n").first.map(String.init) {
+        if let headline = session.title
+            ?? session.prompt?.split(separator: "\n").first.map(String.init) {
             return "\(project) · \(headline)"
         }
         return project
@@ -417,7 +418,7 @@ struct SessionRow: View {
     private var rowTitle: String {
         let project = session.cwd.map { URL(fileURLWithPath: $0).lastPathComponent }
             ?? session.agent.displayName
-        if let headline = session.prompt?
+        if let headline = session.title ?? session.prompt?
             .split(separator: "\n").first.map(String.init), !headline.isEmpty {
             return "\(project) · \(headline)"
         }
