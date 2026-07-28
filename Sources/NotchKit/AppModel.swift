@@ -133,15 +133,20 @@ public final class AppModel: ObservableObject {
         reconcileTranscriptFloor()
     }
 
-    /// The transcript floor is the no-hooks monitor: run it only while the
-    /// hooks are absent, so an installed setup keeps its richer hook path
-    /// and there is never a double source for the same session.
+    /// The transcript floor is the no-hooks monitor. It always runs, but
+    /// with the hooks installed only its conversation titles are trusted —
+    /// the ai-title lines have no hook equivalent — so the richer hook path
+    /// is never double-sourced on status or activity.
     private func reconcileTranscriptFloor() {
-        if hooksInstalled {
-            if claudeTranscripts.isRunning { claudeTranscripts.stop() }
-        } else if !claudeTranscripts.isRunning {
-            claudeTranscripts.start { [weak self] events in
-                Task { @MainActor in self?.applyBatch(events) }
+        guard !claudeTranscripts.isRunning else { return }
+        claudeTranscripts.start { [weak self] events in
+            Task { @MainActor in
+                guard let self else { return }
+                self.applyBatch(
+                    self.hooksInstalled
+                        ? events.filter { $0.type == .titleChanged }
+                        : events
+                )
             }
         }
     }
