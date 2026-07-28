@@ -9,6 +9,9 @@ import os
 enum TerminalFocuser {
     private static let logger = Logger(subsystem: "app.notchflow", category: "focus")
 
+    /// Both call sites are on `AppModel`, which is already main-actor; being
+    /// explicit lets the permission prompt run where AppKit needs it.
+    @MainActor
     static func focus(session: AgentSession) {
         let program = TerminalCatalog.program(fromTerminalIdentity: session.terminal)
         let ttyPath = session.tty.map { "/dev/\($0)" }
@@ -25,6 +28,11 @@ enum TerminalFocuser {
             // Events needs the Accessibility grant — activate first so a
             // denied script still lands the user on the editor.
             activateApplication(program: program)
+            // This is the first moment the app has any use for Accessibility
+            // or Automation, so it is the first moment worth asking. The
+            // click that triggers the dialogs is the one that loses its
+            // window-exactness; every later one has the grant.
+            PermissionPrimer.requestIfNeeded()
             // Extension-hosted sessions live in a chat tab, not a terminal:
             // the extension's URI handler reveals the exact conversation.
             // VS Code routes that URI to the focused window, and in any
@@ -271,10 +279,12 @@ enum TerminalFocuser {
                 return "matched"
             end if
             set frontmost of proc to true
+            set windowMenuNames to {"Window", "Ventana", "Fenêtre", "Fenster", "Finestra", "Janela"}
+            set windowMenuNames to windowMenuNames & {"Venster", "Okno", "Pencere", "ウィンドウ", "窗口", "視窗", "창"}
             repeat with mbi in menu bar items of menu bar 1 of proc
                 try
                     set menuName to name of mbi
-                    if menuName is "Window" or menuName is "Ventana" then
+                    if windowMenuNames contains menuName then
                         repeat with mi in menu items of menu 1 of mbi
                             try
                                 if name of mi contains projectName then

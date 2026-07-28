@@ -25,7 +25,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateGeometry()
         createPanel()
         model.startPointerTracking()
-        PermissionPrimer.requestIfNeeded()
 
         model.startLiveServices()
         bridge.start { [weak model] envelope, respond in
