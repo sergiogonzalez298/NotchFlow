@@ -16,6 +16,59 @@ enum QuotaVisibility {
         if rows.isEmpty, let hottest { return [hottest] }
         return rows
     }
+
+    /// The quota the collapsed pill/peek shows: the working provider's when
+    /// fresh and authenticated, else the hottest one (already filtered the
+    /// same way). Staleness matters twice here: an outdated percentage next
+    /// to a live countdown reads as current truth, and the island only
+    /// widens while `hottestQuota` exists — stale content in freshly
+    /// narrowed ears would overflow and clip at the island's edges.
+    static func pill(
+        all: [QuotaState],
+        provider: AgentKind?,
+        hottest: QuotaState?,
+        now: Date = Date()
+    ) -> QuotaState? {
+        if let provider,
+           let quota = all.first(where: { $0.provider == provider }),
+           !quota.isStale(now: now), quota.authProblem != true {
+            return quota
+        }
+        return hottest
+    }
+}
+
+/// The fraction the collapsed peek shows. It sits next to the session
+/// window's countdown, so it must be that window's fraction too — the
+/// overall max would flip to the weekly figure right after a session
+/// reset and read as a phantom refill.
+func quotaPeekFraction(_ quota: QuotaState) -> Double {
+    quota.primary?.usedFraction ?? quota.usedFraction
+}
+
+/// "1h58" / "42m" until a window resets, nil once it has passed. Pure, so
+/// the collapsed peek's countdown can be tested without a clock.
+func quotaResetLabel(until resetsAt: Date, now: Date) -> String? {
+    let minutes = Int((resetsAt.timeIntervalSince(now) / 60).rounded(.up))
+    guard minutes > 0 else { return nil }
+    guard minutes >= 60 else { return "\(minutes)m" }
+    return "\(minutes / 60)h\(String(format: "%02d", minutes % 60))"
+}
+
+/// The countdown half of the collapsed quota peek. Ticks on a timeline so
+/// the label never goes stale while the island sits collapsed for hours.
+struct QuotaResetCountdown: View {
+    let resetsAt: Date
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { timeline in
+            if let label = quotaResetLabel(until: resetsAt, now: timeline.date) {
+                Text(label)
+                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.5))
+            }
+        }
+    }
 }
 
 /// One dense, readable line per provider: bold window names, percentage in
