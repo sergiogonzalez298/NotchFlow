@@ -32,13 +32,18 @@ public final class AppModel: ObservableObject {
     @Published public var geometry = NotchGeometry.fallback {
         didSet { hitTestState = (isExpanded, displayCollapsedSize) }
     }
+    /// What each side gains for the quota peek. Sized from the widest thing
+    /// the peek can say — "100%" and "23h59", five glyphs of 9.5pt monospaced
+    /// at ~5.7pt each — with the remainder as clearance from the notch and
+    /// from the island's own rounded edge.
+    static let quotaPeekWidth: CGFloat = 44
     /// The collapsed size actually shown: on a physical notch the island
     /// widens symmetrically — staying centered on the hardware — to make
     /// room for the quota peek (percent + reset countdown) in the ears.
     var displayCollapsedSize: CGSize {
         let base = geometry.collapsedSize
         guard geometry.hasPhysicalNotch, hottestQuota != nil else { return base }
-        return CGSize(width: base.width + 88, height: base.height)
+        return CGSize(width: base.width + 2 * Self.quotaPeekWidth, height: base.height)
     }
     /// Mirror of (isExpanded, collapsed size) read synchronously by the
     /// panel's hitTest on the main thread for click passthrough. Kept
