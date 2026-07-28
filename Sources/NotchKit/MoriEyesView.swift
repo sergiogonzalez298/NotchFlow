@@ -61,9 +61,11 @@ public struct MoriEyesView: View {
     @State private var previousExpression: EyeExpression?
     @State private var transitionStart: Date = .distantPast
 
-    /// Bumped whenever a transient motion window expires, purely so the view
-    /// re-renders and the frame budget can drop back to its resting rate.
-    @State private var frameBudgetTick = 0
+    /// The live frame budget. It is held rather than derived on the fly
+    /// because the step back *down* is announced by nothing — a transient
+    /// window simply expires — so something has to write it.
+    @State private var frameInterval: TimeInterval = MoriEyesView.restingInterval
+    @State private var isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
 
     private static let morphDuration: TimeInterval = 0.34
     /// How long the celebration bob, pop and sparkles stay in flight.
@@ -97,7 +99,11 @@ public struct MoriEyesView: View {
             previousExpression = old
             transitionStart = Date()
         }
-        .task(id: transientDeadline) { await stepDownWhenTransientEnds() }
+        .task(id: transientDeadline) { await rideOutTransientMotion() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+            frameInterval = resolvedFrameInterval
+        }
         .accessibilityLabel(accessibilityText)
     }
 
@@ -135,21 +141,23 @@ public struct MoriEyesView: View {
         return deadlines.filter { $0 > now }.max()
     }
 
-    private var frameInterval: TimeInterval {
+    private var resolvedFrameInterval: TimeInterval {
         if hasContinuousMotion || transientDeadline != nil { return Self.activeInterval }
-        if ProcessInfo.processInfo.isLowPowerModeEnabled { return Self.lowPowerInterval }
+        if isLowPower { return Self.lowPowerInterval }
         return Self.restingInterval
     }
 
-    /// Nothing re-renders this view when a gesture window merely *expires*, so
-    /// wait it out and nudge the view once, or it would stay at the fast rate.
-    private func stepDownWhenTransientEnds() async {
+    /// Takes the budget up for whatever motion just started, then waits the
+    /// window out and puts it back down — the expiry itself changes no input,
+    /// so this is the only thing that can notice it.
+    private func rideOutTransientMotion() async {
+        frameInterval = resolvedFrameInterval
         guard let deadline = transientDeadline else { return }
         let remaining = deadline.timeIntervalSinceNow
         guard remaining > 0 else { return }
         try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
         guard !Task.isCancelled else { return }
-        frameBudgetTick &+= 1
+        frameInterval = resolvedFrameInterval
     }
 
     // MARK: - Frame
