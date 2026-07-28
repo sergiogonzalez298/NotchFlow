@@ -137,9 +137,17 @@ public final class AppModel: ObservableObject {
     /// with the hooks installed only its conversation titles are trusted —
     /// the ai-title lines have no hook equivalent — so the richer hook path
     /// is never double-sourced on status or activity.
+    ///
+    /// The mode tells the monitor how little work to do; the filter below is
+    /// what makes it *correct*, since the mode is applied asynchronously and
+    /// a scan already in flight would otherwise shadow the hook feed.
     private func reconcileTranscriptFloor() {
-        guard !claudeTranscripts.isRunning else { return }
-        claudeTranscripts.start { [weak self] events in
+        let mode: ClaudeTranscriptMonitor.Mode = hooksInstalled ? .titlesOnly : .full
+        guard !claudeTranscripts.isRunning else {
+            claudeTranscripts.setMode(mode)
+            return
+        }
+        claudeTranscripts.start(mode: mode) { [weak self] events in
             Task { @MainActor in
                 guard let self else { return }
                 self.applyBatch(

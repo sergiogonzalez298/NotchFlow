@@ -1,15 +1,31 @@
 import Foundation
 import NotchFlowCore
 
-/// Tails Claude Code transcripts so the monitor works with no hooks
-/// installed: the zero-setup floor. It runs only while the hooks are
-/// absent (AppModel reconciles it), so an installed setup keeps its richer,
-/// interactive hook path untouched. A transcript has no explicit
-/// turn-complete marker, so a session that stops changing for a few seconds
-/// is treated as finished, mirroring what the file's mtime already says.
+/// Tails Claude Code transcripts. With no hooks installed it is the
+/// zero-setup floor and reports everything; with the hooks installed they
+/// own status and activity, and the one thing the transcript still knows
+/// that no hook reports is the conversation's `ai-title` — so it drops to
+/// `.titlesOnly` (see `Mode`) rather than shadowing the hook feed.
+/// A transcript has no explicit turn-complete marker, so a session that
+/// stops changing for a few seconds is treated as finished, mirroring what
+/// the file's mtime already says.
 final class ClaudeTranscriptMonitor {
+    /// How hard the scan works. `~/.claude/projects` is thousands of files
+    /// and gigabytes for a heavy user, so the difference is not academic:
+    /// `.titlesOnly` sweeps ten times less often and never hands a line to
+    /// the JSON parser that cannot possibly carry a title.
+    enum Mode: Equatable {
+        case full
+        case titlesOnly
+
+        /// Turn-by-turn activity needs a tight loop to feel live; a title is
+        /// generated once and rewritten every few turns at most.
+        var interval: TimeInterval { self == .full ? 3 : 30 }
+    }
+
     private let queue = DispatchQueue(label: "app.notchflow.claude-transcripts", qos: .utility)
     private var timer: DispatchSourceTimer?
+    private var mode: Mode = .full
     private var offsets: [String: UInt64] = [:]
     private var partials: [String: Data] = [:]
     private var resyncPaths: Set<String> = []
@@ -17,20 +33,35 @@ final class ClaudeTranscriptMonitor {
     private var openTurns: [String: (sessionId: String, lastGrowth: Date)] = [:]
     private var onEvents: (([AgentEvent]) -> Void)?
 
+    /// The only line shape `.titlesOnly` can use, matched against raw bytes.
+    private static let titleMarker = Data(#""ai-title""#.utf8)
+
     private let freshness: TimeInterval = 20 * 60
     private let idleAfter: TimeInterval = 20
     private let headLimit = 64 * 1_024
     private let tailLimit = 2 * 1_024 * 1_024
 
-    func start(onEvents: @escaping ([AgentEvent]) -> Void) {
+    func start(mode: Mode = .full, onEvents: @escaping ([AgentEvent]) -> Void) {
         queue.async { [weak self] in
             guard let self, self.timer == nil else { return }
             self.onEvents = onEvents
+            self.mode = mode
             let timer = DispatchSource.makeTimerSource(queue: self.queue)
-            timer.schedule(deadline: .now() + 1, repeating: 3)
+            timer.schedule(deadline: .now() + 1, repeating: mode.interval)
             timer.setEventHandler { [weak self] in self?.scan() }
             timer.resume()
             self.timer = timer
+        }
+    }
+
+    /// Hooks can be installed or removed while the app runs, so the scan
+    /// retunes in place rather than restarting — a restart would drop the
+    /// read offsets and replay every open transcript from the top.
+    func setMode(_ mode: Mode) {
+        queue.async { [weak self] in
+            guard let self, self.mode != mode else { return }
+            self.mode = mode
+            self.timer?.schedule(deadline: .now() + mode.interval, repeating: mode.interval)
         }
     }
 
@@ -76,6 +107,8 @@ final class ClaudeTranscriptMonitor {
             }
         }
         // A file that stopped growing has finished its turn; close it once.
+        // In `.titlesOnly` the hooks report the end of a turn themselves, and
+        // nothing here ever opens one.
         for (path, turn) in openTurns where now.timeIntervalSince(turn.lastGrowth) > idleAfter {
             collected.append(AgentEvent(
                 type: .turnCompleted,
@@ -128,11 +161,15 @@ final class ClaudeTranscriptMonitor {
             }
         }
 
+        let titlesOnly = mode == .titlesOnly
         var buffer = carry + data
         var sawActivity = false
         while let newline = buffer.firstIndex(of: 0x0A) {
             let lineData = buffer[..<newline]
-            if !lineData.isEmpty {
+            // A byte scan is orders of magnitude cheaper than a JSON parse,
+            // and in `.titlesOnly` the overwhelming majority of lines — every
+            // message, every tool call — cannot produce an event at all.
+            if !lineData.isEmpty, !titlesOnly || lineData.range(of: Self.titleMarker) != nil {
                 let lineEvents = ClaudeTranscriptMapper.events(
                     fromLine: Data(lineData),
                     sessionId: sessionId,
@@ -145,7 +182,7 @@ final class ClaudeTranscriptMonitor {
         }
         offsets[path] = offset
         partials[path] = buffer
-        if sawActivity {
+        if sawActivity, !titlesOnly {
             let liveSessionId = events.last(where: { !$0.sessionId.isEmpty })?.sessionId ?? sessionId
             openTurns[path] = (liveSessionId, modified)
         }
