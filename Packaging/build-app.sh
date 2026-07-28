@@ -33,6 +33,7 @@ mkdir -p "$APP/Contents/Resources"
 for bundle in .build/release/*.bundle; do
     [ -e "$bundle" ] && cp -R "$bundle" "$APP/Contents/Resources/"
 done
+cp Packaging/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 codesign --force --sign "$IDENTITY" --options runtime "$APP/Contents/Helpers/notchflow-hook"
 codesign --force --sign "$IDENTITY" --options runtime "$APP/Contents/Helpers/notchflow-install"

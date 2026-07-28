@@ -213,4 +213,17 @@ public enum TerminalCatalog {
     public static func program(fromTerminalIdentity identity: String?) -> String? {
         identity?.components(separatedBy: " · ").first
     }
+
+    /// Reverse lookup for agents spawned by a GUI app instead of a terminal
+    /// (e.g. the Claude Code VS Code extension): those processes carry no
+    /// TERM_PROGRAM, but LaunchServices stamps every descendant with the
+    /// app's __CFBundleIdentifier.
+    public static func program(forBundleIdentifier bundleId: String) -> String? {
+        knownPrograms.first { bundleIdentifiers(forProgram: $0).contains(bundleId) }
+    }
+
+    private static let knownPrograms = [
+        "iTerm.app", "Apple_Terminal", "ghostty", "WezTerm",
+        "WarpTerminal", "Codex Desktop", "Hyper", "vscode"
+    ]
 }

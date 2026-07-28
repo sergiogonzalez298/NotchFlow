@@ -159,6 +159,33 @@ final class HookNormalizerTests: XCTestCase {
         )
     }
 
+    func testTerminalIdentityFallsBackToBundleIdentifierForIDEExtensions() {
+        // The Claude Code VS Code extension spawns the CLI without
+        // TERM_PROGRAM; only the LaunchServices bundle stamp survives.
+        XCTAssertEqual(
+            HookNormalizer.terminalIdentity(environment: [
+                "__CFBundleIdentifier": "com.microsoft.VSCode",
+                "VSCODE_PID": "92087",
+                "CLAUDE_CODE_ENTRYPOINT": "claude-vscode"
+            ]),
+            "vscode · claude-vscode"
+        )
+        XCTAssertEqual(
+            HookNormalizer.terminalIdentity(environment: [
+                "__CFBundleIdentifier": "com.todesktop.230313mzl4w4u92"
+            ]),
+            "vscode"
+        )
+        // An integrated terminal keeps winning via TERM_PROGRAM.
+        XCTAssertEqual(
+            HookNormalizer.terminalIdentity(environment: [
+                "TERM_PROGRAM": "iTerm.app",
+                "__CFBundleIdentifier": "com.googlecode.iterm2"
+            ]),
+            "iTerm.app"
+        )
+    }
+
     func testPricingPrefersOverrideRuleOrderAndDateWindows() {
         let pricing = ClaudePricing.builtin
         XCTAssertEqual(pricing.rates(for: "claude-fable-5")?.input, 10)
