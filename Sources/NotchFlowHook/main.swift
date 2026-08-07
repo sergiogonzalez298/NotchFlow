@@ -47,6 +47,11 @@ if hook.envelope.interaction != nil,
     )
 }
 
+// claude-mem's headless observers inherit the same hooks as a real
+// session; exiting here keeps the memory system from watching itself
+// into the notch, and Claude Code proceeds as if no hook were installed.
+if hook.envelope.event.isMemoryObserver { exit(0) }
+
 guard let encoded = try? JSONEncoder().encode(hook.envelope) else {
     if options.strict { exit(2) }
     exit(0)

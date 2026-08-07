@@ -61,7 +61,17 @@ public struct MoriEyesView: View {
     @State private var previousExpression: EyeExpression?
     @State private var transitionStart: Date = .distantPast
 
+    /// The live frame budget. It is held rather than derived on the fly
+    /// because the step back *down* is announced by nothing — a transient
+    /// window simply expires — so something has to write it.
+    @State private var frameInterval: TimeInterval = MoriEyesView.restingInterval
+    @State private var isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+
     private static let morphDuration: TimeInterval = 0.34
+    /// How long the celebration bob, pop and sparkles stay in flight.
+    private static let celebrationDuration: TimeInterval = 1.1
+    /// The one-eyed wink lid ramp.
+    private static let winkDuration: TimeInterval = 0.36
 
     public init(status: SessionStatus?, color: Color, pointerBias: CGPoint = .zero, celebrateAt: Date? = nil, winkAt: Date? = nil) {
         self.expression = EyeExpression(status: status)
@@ -80,7 +90,7 @@ public struct MoriEyesView: View {
     }
 
     public var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: false)) { timeline in
+        TimelineView(.animation(minimumInterval: frameInterval, paused: false)) { timeline in
             Canvas { context, size in
                 draw(context: &context, size: size, time: timeline.date.timeIntervalSinceReferenceDate)
             }
@@ -89,7 +99,65 @@ public struct MoriEyesView: View {
             previousExpression = old
             transitionStart = Date()
         }
+        .task(id: transientDeadline) { await rideOutTransientMotion() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+            frameInterval = resolvedFrameInterval
+        }
         .accessibilityLabel(accessibilityText)
+    }
+
+    // MARK: - Frame budget
+
+    /// Fast rate, reserved for motion that genuinely needs it: expression
+    /// morphs, celebrations, winks, and the expressions that carry their own
+    /// sub-second oscillation.
+    private static let activeInterval: TimeInterval = 1.0 / 60.0
+    /// The resting rate. Breathing (a 4.3s sine) and gaze drift (saccades eased
+    /// over ~0.5s) read identically at 30fps, at half the redraw cost — and this
+    /// view is instantiated once per visible session row, so the saving scales.
+    private static let restingInterval: TimeInterval = 1.0 / 30.0
+    /// On battery saver the face keeps moving, just more coarsely.
+    private static let lowPowerInterval: TimeInterval = 1.0 / 15.0
+
+    /// Expressions that animate faster than the resting rate can resolve: the
+    /// speaking lid (0.42s period), the alert jitter (5.5Hz) and the listening
+    /// ring (0.9s period).
+    private var hasContinuousMotion: Bool {
+        expression == .speaking || expression == .alert || expression == .listening
+    }
+
+    /// When the last in-flight transient motion ends, or nil when none is.
+    /// The windows are the ones the draw helpers already use: `morphDuration`
+    /// for the expression cross-fade, 1.1s for `celebrationElapsed`, and the
+    /// 0.36s wink ramp in `blinkClose`.
+    private var transientDeadline: Date? {
+        let now = Date()
+        let deadlines = [
+            previousExpression == nil ? nil : transitionStart.addingTimeInterval(Self.morphDuration),
+            celebrateAt?.addingTimeInterval(Self.celebrationDuration),
+            winkAt?.addingTimeInterval(Self.winkDuration)
+        ].compactMap { $0 }
+        return deadlines.filter { $0 > now }.max()
+    }
+
+    private var resolvedFrameInterval: TimeInterval {
+        if hasContinuousMotion || transientDeadline != nil { return Self.activeInterval }
+        if isLowPower { return Self.lowPowerInterval }
+        return Self.restingInterval
+    }
+
+    /// Takes the budget up for whatever motion just started, then waits the
+    /// window out and puts it back down — the expiry itself changes no input,
+    /// so this is the only thing that can notice it.
+    private func rideOutTransientMotion() async {
+        frameInterval = resolvedFrameInterval
+        guard let deadline = transientDeadline else { return }
+        let remaining = deadline.timeIntervalSinceNow
+        guard remaining > 0 else { return }
+        try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
+        guard !Task.isCancelled else { return }
+        frameInterval = resolvedFrameInterval
     }
 
     // MARK: - Frame
@@ -189,7 +257,7 @@ public struct MoriEyesView: View {
     private func celebrationElapsed(at time: TimeInterval) -> Double? {
         guard let celebrateAt else { return nil }
         let elapsed = time - celebrateAt.timeIntervalSinceReferenceDate
-        return (elapsed >= 0 && elapsed < 1.1) ? elapsed : nil
+        return (elapsed >= 0 && elapsed < Self.celebrationDuration) ? elapsed : nil
     }
 
     private func drawEffects(context: inout GraphicsContext, size: CGSize, time: TimeInterval) {
@@ -267,7 +335,7 @@ public struct MoriEyesView: View {
         // reopens over ~0.36s, reusing the blink ramp so it reads as the same
         // lid motion. The left eye stays on its normal schedule.
         if eyeIndex == 1, let winkAt {
-            let duration = 0.36
+            let duration = Self.winkDuration
             let t = time - winkAt.timeIntervalSinceReferenceDate
             if t > 0, t < duration {
                 let progress = t / duration

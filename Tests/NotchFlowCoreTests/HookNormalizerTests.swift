@@ -184,6 +184,27 @@ final class HookNormalizerTests: XCTestCase {
             ]),
             "iTerm.app"
         )
+        // Open the editor from a terminal and its chat tabs inherit that
+        // window's TERM_SESSION_ID. The extension marker must still win, or
+        // the session stops looking extension-hosted and loses its tab jump.
+        XCTAssertEqual(
+            HookNormalizer.terminalIdentity(environment: [
+                "__CFBundleIdentifier": "com.microsoft.VSCode",
+                "TERM_SESSION_ID": "w0t0p0:1B7A0F3E-0000-0000-0000-000000000000",
+                "CLAUDE_CODE_ENTRYPOINT": "claude-vscode"
+            ]),
+            "vscode · claude-vscode"
+        )
+        // A CLI session in the integrated terminal is not extension-hosted
+        // and must keep its real session id.
+        XCTAssertEqual(
+            HookNormalizer.terminalIdentity(environment: [
+                "TERM_PROGRAM": "vscode",
+                "TERM_SESSION_ID": "abc123",
+                "CLAUDE_CODE_ENTRYPOINT": "cli"
+            ]),
+            "vscode · abc123"
+        )
     }
 
     func testPricingPrefersOverrideRuleOrderAndDateWindows() {

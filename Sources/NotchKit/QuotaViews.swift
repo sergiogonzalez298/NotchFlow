@@ -66,6 +66,8 @@ struct QuotaResetCountdown: View {
                 Text(label)
                     .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                     .foregroundStyle(.white.opacity(0.5))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
         }
     }

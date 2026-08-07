@@ -32,13 +32,18 @@ public final class AppModel: ObservableObject {
     @Published public var geometry = NotchGeometry.fallback {
         didSet { hitTestState = (isExpanded, displayCollapsedSize) }
     }
+    /// What each side gains for the quota peek. Sized from the widest thing
+    /// the peek can say — "100%" and "23h59", five glyphs of 9.5pt monospaced
+    /// at ~5.7pt each — with the remainder as clearance from the notch and
+    /// from the island's own rounded edge.
+    static let quotaPeekWidth: CGFloat = 44
     /// The collapsed size actually shown: on a physical notch the island
     /// widens symmetrically — staying centered on the hardware — to make
     /// room for the quota peek (percent + reset countdown) in the ears.
     var displayCollapsedSize: CGSize {
         let base = geometry.collapsedSize
         guard geometry.hasPhysicalNotch, hottestQuota != nil else { return base }
-        return CGSize(width: base.width + 88, height: base.height)
+        return CGSize(width: base.width + 2 * Self.quotaPeekWidth, height: base.height)
     }
     /// Mirror of (isExpanded, collapsed size) read synchronously by the
     /// panel's hitTest on the main thread for click passthrough. Kept
@@ -145,9 +150,17 @@ public final class AppModel: ObservableObject {
     /// with the hooks installed only its conversation titles are trusted —
     /// the ai-title lines have no hook equivalent — so the richer hook path
     /// is never double-sourced on status or activity.
+    ///
+    /// The mode tells the monitor how little work to do; the filter below is
+    /// what makes it *correct*, since the mode is applied asynchronously and
+    /// a scan already in flight would otherwise shadow the hook feed.
     private func reconcileTranscriptFloor() {
-        guard !claudeTranscripts.isRunning else { return }
-        claudeTranscripts.start { [weak self] events in
+        let mode: ClaudeTranscriptMonitor.Mode = hooksInstalled ? .titlesOnly : .full
+        guard !claudeTranscripts.isRunning else {
+            claudeTranscripts.setMode(mode)
+            return
+        }
+        claudeTranscripts.start(mode: mode) { [weak self] events in
             Task { @MainActor in
                 guard let self else { return }
                 self.applyBatch(
@@ -338,6 +351,10 @@ public final class AppModel: ObservableObject {
     }
 
     private func applyOne(_ event: AgentEvent, announce: Bool) {
+        // The hook and the transcript scan both drop claude-mem observers at
+        // the source; this guard catches whatever slips past them — an old
+        // helper binary still installed, a replayed snapshot event.
+        guard !event.isMemoryObserver else { return }
         let previousStatus = reducer.sessions[event.sessionId]?.status
         reducer.apply(event)
 
@@ -630,7 +647,9 @@ public final class AppModel: ObservableObject {
         guard let data = try? Data(contentsOf: snapshotURL),
               var snapshot = try? JSONDecoder().decode(AppSnapshot.self, from: data) else { return }
         let cutoff = Date().addingTimeInterval(-24 * 60 * 60)
-        snapshot.sessions = snapshot.sessions.filter { $0.value.updatedAt >= cutoff }
+        snapshot.sessions = snapshot.sessions.filter {
+            $0.value.updatedAt >= cutoff && !$0.value.isMemoryObserver
+        }
         for key in snapshot.sessions.keys {
             guard let status = snapshot.sessions[key]?.status else { continue }
             // The process is the truth across restarts, but only for root

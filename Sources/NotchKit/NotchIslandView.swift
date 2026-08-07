@@ -59,6 +59,10 @@ public struct NotchIslandView: View {
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.78), value: model.isExpanded)
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: model.sessions)
+        // The first quota of a run widens the collapsed island. Nothing else
+        // keys on that width, so without this it snaps — except by luck, when
+        // a session change happens to land in the same transaction.
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: islandWidth)
     }
 
     private var islandShape: NotchShape {
@@ -100,36 +104,13 @@ public struct NotchIslandView: View {
     }
 
     private var earsBar: some View {
-        let earWidth = (model.displayCollapsedSize.width - (model.geometry.notchWidth ?? 0)) / 2
-        return HStack(spacing: 0) {
-            HStack(spacing: 8) {
-                MoriEyesView(
-                    expression: eyesExpression,
-                    color: eyesColor,
-                    pointerBias: model.pointerBias,
-                    celebrateAt: model.celebrationAt,
-                    winkAt: model.winkAt
-                )
-                .frame(width: 24, height: 14)
-                if let fraction = pillQuota.map(quotaPeekFraction) {
-                    Text("\(Int((fraction * 100).rounded()))%")
-                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                        .foregroundStyle(usageColor(fraction))
-                }
-            }
-            .frame(width: max(earWidth, 34))
-            Spacer(minLength: 0)
-            HStack(spacing: 8) {
-                if let resetsAt = pillQuota?.primary?.resetsAt {
-                    QuotaResetCountdown(resetsAt: resetsAt)
-                }
-                Text("\(activeSessionCount)")
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.72))
-            }
-            .frame(width: max(earWidth, 34))
-        }
-        .frame(height: model.geometry.collapsedSize.height)
+        NotchEarsBar(
+            model: model,
+            expression: eyesExpression,
+            color: eyesColor,
+            quota: pillQuota,
+            sessionCount: activeSessionCount
+        )
     }
 
     private var standardBar: some View {

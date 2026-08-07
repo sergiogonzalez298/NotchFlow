@@ -232,13 +232,18 @@ public enum HookNormalizer {
         if program == nil, let bundleId = environment["__CFBundleIdentifier"] {
             program = TerminalCatalog.program(forBundleIdentifier: bundleId)
         }
-        var session = environment["TERM_SESSION_ID"]
-            ?? environment["ITERM_SESSION_ID"]
-            ?? environment["WARP_TERMINAL_SESSION_UUID"]
-        if session == nil, environment["CLAUDE_CODE_ENTRYPOINT"] == "claude-vscode" {
-            // Marks the session as extension-hosted (a chat tab, not a
-            // terminal), which is what enables tab-exact jumps later.
+        // The extension marker outranks the terminal session ids. A chat tab
+        // is not a terminal, but it inherits the environment of whatever
+        // launched the editor — open VS Code from Terminal.app and every
+        // chat-tab session carries that window's TERM_SESSION_ID. Letting it
+        // through would bury the one fact a tab-exact jump depends on.
+        let session: String?
+        if environment["CLAUDE_CODE_ENTRYPOINT"] == "claude-vscode" {
             session = "claude-vscode"
+        } else {
+            session = environment["TERM_SESSION_ID"]
+                ?? environment["ITERM_SESSION_ID"]
+                ?? environment["WARP_TERMINAL_SESSION_UUID"]
         }
         return bounded([program, session].compactMap { $0 }.joined(separator: " · "), length: 240)
     }

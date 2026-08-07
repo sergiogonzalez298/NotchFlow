@@ -191,24 +191,27 @@ public enum TerminalCatalog {
     /// Bundle identifiers a TERM_PROGRAM value can map to, used for
     /// foreground suppression in the hook and click-to-jump in the app.
     public static func bundleIdentifiers(forProgram program: String) -> [String] {
-        switch program {
-        case "iTerm.app": return ["com.googlecode.iterm2"]
-        case "Apple_Terminal": return ["com.apple.Terminal"]
-        case "ghostty": return ["com.mitchellh.ghostty"]
-        case "WezTerm": return ["com.github.wez.wezterm"]
-        case "WarpTerminal": return ["dev.warp.Warp-Stable", "dev.warp.Warp-Preview", "dev.warp.Warp-Beta"]
-        case "Codex Desktop": return ["com.openai.codex", "com.openai.chat"]
-        case "Hyper": return ["co.zeit.hyper"]
-        case "vscode":
-            return [
-                "com.microsoft.VSCode",
-                "com.microsoft.VSCodeInsiders",
-                "com.todesktop.230313mzl4w4u92",
-                "com.vscodium"
-            ]
-        default: return []
-        }
+        bundleIdentifiersByProgram[program] ?? []
     }
+
+    /// The single place a terminal is registered. Both directions read from
+    /// it, so adding a program cannot leave the reverse lookup behind — and
+    /// the compiler is no help at all with two hand-kept lists.
+    private static let bundleIdentifiersByProgram: [String: [String]] = [
+        "iTerm.app": ["com.googlecode.iterm2"],
+        "Apple_Terminal": ["com.apple.Terminal"],
+        "ghostty": ["com.mitchellh.ghostty"],
+        "WezTerm": ["com.github.wez.wezterm"],
+        "WarpTerminal": ["dev.warp.Warp-Stable", "dev.warp.Warp-Preview", "dev.warp.Warp-Beta"],
+        "Codex Desktop": ["com.openai.codex", "com.openai.chat"],
+        "Hyper": ["co.zeit.hyper"],
+        "vscode": [
+            "com.microsoft.VSCode",
+            "com.microsoft.VSCodeInsiders",
+            "com.todesktop.230313mzl4w4u92",
+            "com.vscodium"
+        ]
+    ]
 
     public static func program(fromTerminalIdentity identity: String?) -> String? {
         identity?.components(separatedBy: " · ").first
@@ -219,11 +222,6 @@ public enum TerminalCatalog {
     /// TERM_PROGRAM, but LaunchServices stamps every descendant with the
     /// app's __CFBundleIdentifier.
     public static func program(forBundleIdentifier bundleId: String) -> String? {
-        knownPrograms.first { bundleIdentifiers(forProgram: $0).contains(bundleId) }
+        bundleIdentifiersByProgram.first { $0.value.contains(bundleId) }?.key
     }
-
-    private static let knownPrograms = [
-        "iTerm.app", "Apple_Terminal", "ghostty", "WezTerm",
-        "WarpTerminal", "Codex Desktop", "Hyper", "vscode"
-    ]
 }
