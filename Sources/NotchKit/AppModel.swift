@@ -351,6 +351,10 @@ public final class AppModel: ObservableObject {
     }
 
     private func applyOne(_ event: AgentEvent, announce: Bool) {
+        // The hook and the transcript scan both drop claude-mem observers at
+        // the source; this guard catches whatever slips past them — an old
+        // helper binary still installed, a replayed snapshot event.
+        guard !event.isMemoryObserver else { return }
         let previousStatus = reducer.sessions[event.sessionId]?.status
         reducer.apply(event)
 
@@ -643,7 +647,9 @@ public final class AppModel: ObservableObject {
         guard let data = try? Data(contentsOf: snapshotURL),
               var snapshot = try? JSONDecoder().decode(AppSnapshot.self, from: data) else { return }
         let cutoff = Date().addingTimeInterval(-24 * 60 * 60)
-        snapshot.sessions = snapshot.sessions.filter { $0.value.updatedAt >= cutoff }
+        snapshot.sessions = snapshot.sessions.filter {
+            $0.value.updatedAt >= cutoff && !$0.value.isMemoryObserver
+        }
         for key in snapshot.sessions.keys {
             guard let status = snapshot.sessions[key]?.status else { continue }
             // The process is the truth across restarts, but only for root

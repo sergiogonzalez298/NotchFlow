@@ -91,6 +91,12 @@ final class ClaudeTranscriptMonitor {
             includingPropertiesForKeys: [.isDirectoryKey]
         )) ?? []
         for directory in projectDirs {
+            // claude-mem observer transcripts fill a whole project directory
+            // with sessions the notch must ignore; skipping it here is what
+            // keeps the scan from paying for the memory system's chatter.
+            if MemoryObserverSessions.matchesProjectDirectory(named: directory.lastPathComponent) {
+                continue
+            }
             let files = (try? FileManager.default.contentsOfDirectory(
                 at: directory,
                 includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey]
